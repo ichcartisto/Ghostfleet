@@ -1,0 +1,85 @@
+name: geo-pipeline
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # MQTT over WebSockets
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+
+  db:
+    image: timescale/timescaledb-ha:pg16   # PostgreSQL 16 + TimescaleDB + PostGIS
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-geo}
+      POSTGRES_DB: geo
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/home/postgres/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d geo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  simulator:
+    build: ./simulator
+    environment:
+      MQTT_HOST: mosquitto
+      N_DEVICES: ${N_DEVICES:-50}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  ingestor:
+    build: ./ingestor
+    environment:
+      MQTT_HOST: mosquitto
+      PGHOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD:-geo}
+    depends_on:
+      mosquitto:
+        condition: service_started
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow:
+    image: ${AIRFLOW_IMAGE:-apache/airflow:3.0.6}
+    command: standalone
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # local dev only: no login
+      AIRFLOW_CONN_GEO_DB: postgresql://postgres:${POSTGRES_PASSWORD:-geo}@db:5432/geo
+      _PIP_ADDITIONAL_REQUIREMENTS: apache-airflow-providers-postgres apache-airflow-providers-common-sql
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+    depends_on:
+      db:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-geo}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  mosquitto_data:
+  pgdata:
+  grafana_data:

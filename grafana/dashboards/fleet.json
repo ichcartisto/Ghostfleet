@@ -1,0 +1,122 @@
+{
+  "uid": "geo-fleet",
+  "title": "Fleet overview",
+  "tags": ["geo", "mqtt"],
+  "timezone": "browser",
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "geomap",
+      "title": "Live vehicles",
+      "gridPos": { "x": 0, "y": 0, "w": 16, "h": 14 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT DISTINCT ON (device_id) now() AS time, device_id, ST_Y(geom) AS latitude, ST_X(geom) AS longitude, speed_kmh, battery FROM telemetry_raw WHERE ts > now() - interval '1 minute' ORDER BY device_id, ts DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "continuous-GrYlRd" } },
+        "overrides": []
+      },
+      "options": {
+        "view": { "id": "coords", "lat": 40.7128, "lon": -74.006, "zoom": 11 },
+        "controls": { "showZoom": true, "mouseWheelZoom": true, "showAttribution": true },
+        "basemap": { "type": "default", "name": "Basemap" },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Vehicles",
+            "location": { "mode": "coords", "latitude": "latitude", "longitude": "longitude" },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": { "fixed": 6, "min": 4, "max": 12 },
+                "color": { "field": "speed_kmh", "fixed": "dark-green" },
+                "opacity": 0.85
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Active vehicles (last minute)",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT device_id) AS vehicles FROM telemetry_raw WHERE ts > now() - interval '1 minute'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Messages (last minute)",
+      "gridPos": { "x": 16, "y": 4, "w": 8, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS messages FROM telemetry_raw WHERE ts > now() - interval '1 minute'"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Average speed",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 6 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time_bucket('1 minute', ts) AS time, avg(speed_kmh) AS avg_speed FROM telemetry_raw WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "velocitykmh" }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Geofence events",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "geo-pg" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT e.ts AS time, e.device_id, g.name AS fence, e.event FROM geofence_events e JOIN geofences g ON g.id = e.fence_id WHERE $__timeFilter(e.ts) ORDER BY e.ts DESC LIMIT 200"
+        }
+      ]
+    }
+  ]
+}

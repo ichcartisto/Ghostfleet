@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>geo-pipeline · synthetic geospatial MQTT pipeline</title>
+<meta name="description" content="An open-source synthetic geospatial pipeline: simulated vehicles publish over MQTT into PostGIS, orchestrated by Airflow and visualised in Grafana.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230a0f14' stroke='%233ddc97' stroke-width='2'/><circle cx='16' cy='16' r='4' fill='%233ddc97'/></svg>">
+<style>
+:root{
+  --bg:#0a0f14; --panel:#111a22; --panel2:#0d141b; --line:#1f2d39; --text:#e6edf3; --muted:#8fa3b5;
+  --accent:#3ddc97; --amber:#ffb454; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:3px}
+a:hover{color:#7ff0bd}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+code,pre,.mono{font-family:var(--mono)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:rgba(10,15,20,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:56px}
+.brand{font:600 15px var(--mono);color:var(--text);text-decoration:none;display:flex;align-items:center;gap:9px;margin-right:auto}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+nav a:not(.brand){color:var(--muted);text-decoration:none;font-size:14px}
+nav a:not(.brand):hover{color:var(--text)}
+@media (max-width:640px){nav .hide-sm{display:none}}
+
+/* hero */
+.hero{padding:84px 0 56px;background:
+  linear-gradient(var(--line) 1px,transparent 1px) 0 0/48px 48px,
+  linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/48px 48px;
+  background-color:var(--bg);position:relative}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 30% 40%,transparent 0,var(--bg) 75%);pointer-events:none}
+.hero .wrap{position:relative;z-index:1}
+.eyebrow{font:500 13px var(--mono);color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+h1{font-size:clamp(34px,6vw,60px);line-height:1.08;margin:14px 0 18px;letter-spacing:-.02em;max-width:14em}
+.lede{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:40em;margin:0 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:11px 20px;border-radius:8px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid var(--line);color:var(--text);background:var(--panel)}
+.btn:hover{border-color:var(--accent);color:var(--text)}
+.btn.primary{background:var(--accent);color:#04140c;border-color:var(--accent)}
+.btn.primary:hover{background:#7ff0bd;color:#04140c}
+
+section{padding:64px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3.5vw,32px);margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 28px;max-width:46em}
+
+/* demo */
+.demo{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}
+@media (max-width:860px){.demo{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.mapbox{padding:10px}
+canvas{display:block;width:100%;aspect-ratio:4/3;border-radius:8px;background:var(--panel2)}
+.side{display:flex;flex-direction:column;gap:16px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.stat{background:var(--panel);padding:12px 14px}
+.stat b{display:block;font:600 22px var(--mono);color:var(--text)}
+.stat span{font-size:12.5px;color:var(--muted)}
+.stat.amber b{color:var(--amber)}
+.log{padding:12px 14px;flex:1;min-height:170px}
+.log h3{font:500 12px var(--mono);color:var(--muted);margin:0 0 8px;letter-spacing:.06em;text-transform:uppercase}
+#log{font:12px/1.7 var(--mono);color:var(--muted);overflow:hidden;white-space:nowrap}
+#log div{overflow:hidden;text-overflow:ellipsis}
+#log .evt{color:var(--amber)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:12px;font-size:14px;color:var(--muted)}
+.controls label{display:flex;align-items:center;gap:8px}
+.controls output{font-family:var(--mono);color:var(--text);min-width:2.5em}
+.controls button{font:600 13px var(--sans);padding:7px 14px;border-radius:7px;background:var(--panel);color:var(--text);border:1px solid var(--line);cursor:pointer}
+.controls button:hover{border-color:var(--accent)}
+input[type=range]{accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent)}
+.note{font-size:13.5px;color:var(--muted);margin-top:14px}
+
+/* architecture */
+.scroll{overflow-x:auto;padding-bottom:6px}
+.arch{min-width:720px;width:100%;height:auto;display:block}
+.arch rect.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.arch rect.hot{stroke:var(--accent)}
+.arch text{fill:var(--text);font:600 14px var(--sans)}
+.arch text.s{fill:var(--muted);font:12px var(--mono);font-weight:400}
+.arch path{stroke:var(--muted);stroke-width:1.5;fill:none}
+
+/* stack */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.tool{padding:18px}
+.tool h3{margin:0 0 6px;font-size:16px}
+.tool p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55}
+.tool .tag{font:500 11.5px var(--mono);color:var(--accent);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;display:block}
+
+/* dag */
+.dag{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-family:var(--mono);font-size:13.5px}
+.dag .t{padding:8px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px}
+.dag .arrow{color:var(--muted)}
+.dag .par{display:flex;flex-direction:column;gap:6px}
+
+/* run */
+pre{margin:0;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.7}
+.codewrap{position:relative}
+.copy{position:absolute;top:10px;right:10px;font:600 12px var(--sans);padding:5px 10px;border-radius:6px;background:var(--panel);color:var(--text);border:1px solid var(--line);cursor:pointer}
+.copy:hover{border-color:var(--accent)}
+table{border-collapse:collapse;width:100%;margin-top:18px;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:13px}
+td code{color:var(--accent)}
+
+footer{border-top:1px solid var(--line);padding:32px 0;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="dot"></span>geo-pipeline</a>
+    <a class="hide-sm" href="#demo">Demo</a>
+    <a class="hide-sm" href="#architecture">Architecture</a>
+    <a class="hide-sm" href="#stack">Stack</a>
+    <a href="#run">Run it</a>
+    <a href="#" data-repo="">GitHub</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="eyebrow">MQTT · PostGIS · Airflow · Grafana</div>
+    <h1>Fake vehicles. Real pipeline.</h1>
+    <p class="lede">A synthetic geospatial stack you can run with one command: devices publish over MQTT, PostGIS and TimescaleDB store the points, Airflow runs the scheduled ETL, and Grafana draws the live map. All open source.</p>
+    <div class="btns">
+      <a class="btn primary" href="#demo">Watch the simulation</a>
+      <a class="btn" href="#" data-repo="">View source on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="demo">
+  <div class="wrap">
+    <h2>Live simulation</h2>
+    <p class="sub">A browser version of the Python simulator: the same random-walk model and the same topic and payload shape. Amber boxes are geofences; the Airflow DAG turns crossings into enter and exit events.</p>
+
+    <div class="demo">
+      <div class="card mapbox">
+        <canvas id="map" role="img" aria-label="Animated map of simulated vehicles moving through two geofences"></canvas>
+        <div class="controls">
+          <label>Vehicles <input id="count" type="range" min="10" max="200" step="10" value="50"><output id="countOut">50</output></label>
+          <label><input id="trails" type="checkbox" checked> Trails</label>
+          <button id="pause" type="button" aria-pressed="false">Pause</button>
+          <button id="restart" type="button">Restart</button>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="stats">
+          <div class="stat"><b id="sDevices">50</b><span>vehicles</span></div>
+          <div class="stat"><b id="sSent">0</b><span>messages published</span></div>
+          <div class="stat amber"><b id="sMid">0</b><span>in Midtown</span></div>
+          <div class="stat amber"><b id="sDown">0</b><span>in Downtown</span></div>
+        </div>
+        <div class="card log">
+          <h3>MQTT stream</h3>
+          <div id="log" aria-live="off"></div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Runs at 10× real time: one simulation tick every 200 ms stands in for the real 2-second publish interval. The real pipeline runs in Docker; this page needs no backend.</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap">
+    <h2>Architecture</h2>
+    <p class="sub">Data moves left to right. Airflow sits beside the database and handles the batch work. Streaming ingest stays outside Airflow on purpose.</p>
+    <div class="scroll">
+      <svg class="arch" viewBox="0 0 880 270" role="img" aria-label="Simulator publishes to Mosquitto, the ingestor writes to the database, Grafana reads from it, and Airflow reads and writes it on a schedule">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted);stroke:none"/></marker></defs>
+        <g>
+          <rect class="box" x="18" y="40" width="140" height="84" rx="10"/>
+          <text x="88" y="76" text-anchor="middle">Simulator</text><text class="s" x="88" y="98" text-anchor="middle">Python</text>
+          <rect class="box" x="194" y="40" width="140" height="84" rx="10"/>
+          <text x="264" y="76" text-anchor="middle">Mosquitto</text><text class="s" x="264" y="98" text-anchor="middle">MQTT broker</text>
+          <rect class="box" x="370" y="40" width="140" height="84" rx="10"/>
+          <text x="440" y="76" text-anchor="middle">Ingestor</text><text class="s" x="440" y="98" text-anchor="middle">Python · batches</text>
+          <rect class="box hot" x="546" y="40" width="140" height="84" rx="10"/>
+          <text x="616" y="76" text-anchor="middle">Database</text><text class="s" x="616" y="98" text-anchor="middle" style="font-size:11px">PostGIS + Timescale</text>
+          <rect class="box" x="722" y="40" width="140" height="84" rx="10"/>
+          <text x="792" y="76" text-anchor="middle">Grafana</text><text class="s" x="792" y="98" text-anchor="middle">live map</text>
+          <rect class="box" x="526" y="176" width="180" height="70" rx="10"/>
+          <text x="616" y="206" text-anchor="middle">Airflow</text><text class="s" x="616" y="226" text-anchor="middle">every 15 min</text>
+        </g>
+        <g marker-end="url(#ar)">
+          <path d="M158 82H192"/><path d="M334 82H368"/><path d="M510 82H544"/><path d="M686 82H720"/>
+        </g>
+        <path d="M616 176V126" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <text class="s" x="626" y="156">reads + writes</text>
+        <text class="s" x="176" y="30" text-anchor="middle">fleet/&lt;id&gt;/telemetry</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section id="stack">
+  <div class="wrap">
+    <h2>The stack</h2>
+    <p class="sub">Each tool has one job.</p>
+    <div class="grid">
+      <div class="card tool"><span class="tag">Broker</span><h3>Mosquitto</h3><p>Receives telemetry from devices and fans it out to subscribers. Also speaks MQTT over WebSockets.</p></div>
+      <div class="card tool"><span class="tag">Source</span><h3>Python simulator</h3><p>Random-walk vehicles that steer back toward the city centre and publish with paho-mqtt.</p></div>
+      <div class="card tool"><span class="tag">Ingest</span><h3>Python ingestor</h3><p>Persistent MQTT session, batched inserts, and a dead-letter table for malformed payloads.</p></div>
+      <div class="card tool"><span class="tag">Storage</span><h3>PostGIS</h3><p>Stores points and polygons and answers distance and point-in-polygon questions.</p></div>
+      <div class="card tool"><span class="tag">Storage</span><h3>TimescaleDB</h3><p>Time-partitioned hypertables for fast inserts and cheap retention.</p></div>
+      <div class="card tool"><span class="tag">Orchestration</span><h3>Apache Airflow</h3><p>Checks, rollups, geofence events and retention on a schedule.</p></div>
+      <div class="card tool"><span class="tag">Dashboard</span><h3>Grafana</h3><p>Provisioned from code: a live geomap, speed trend and geofence event table.</p></div>
+      <div class="card tool"><span class="tag">Packaging</span><h3>Docker Compose</h3><p>One command starts everything. CI validates the file and runs the tests.</p></div>
+    </div>
+
+    <h2 style="margin-top:56px">The Airflow DAG</h2>
+    <p class="sub">The <code>geo_etl</code> DAG runs every 15 minutes. Both writes are idempotent, so a re-run never duplicates data.</p>
+    <div class="dag" role="list">
+      <span class="t" role="listitem">check_freshness</span><span class="arrow">→</span>
+      <span class="t" role="listitem">check_quality</span><span class="arrow">→</span>
+      <span class="par"><span class="t" role="listitem">hourly_rollup</span><span class="t" role="listitem">geofence_events</span></span><span class="arrow">→</span>
+      <span class="t" role="listitem">retention</span>
+    </div>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <h2>Run it yourself</h2>
+    <p class="sub">You need Docker with the Compose plugin.</p>
+    <div class="codewrap">
+      <button class="copy" type="button" data-copy="runcode">Copy</button>
+      <pre><code id="runcode">git clone https://github.com/YOUR_USER/geo-pipeline.git
+cd geo-pipeline
+cp .env.example .env
+docker compose up -d --build</code></pre>
+    </div>
+    <table>
+      <thead><tr><th>Service</th><th>URL</th></tr></thead>
+      <tbody>
+        <tr><td>Grafana dashboard</td><td><code>http://localhost:3000</code></td></tr>
+        <tr><td>Airflow</td><td><code>http://localhost:8080</code></td></tr>
+        <tr><td>MQTT broker</td><td><code>localhost:1883</code></td></tr>
+        <tr><td>PostgreSQL</td><td><code>localhost:5432</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>geo-pipeline · MIT licensed</span>
+    <span><a href="#" data-repo="">Source</a> · <a href="#" data-repo="/blob/main/README.md">README</a></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---- repo links: derive https://github.com/<user>/<repo> when hosted on github.io ---- */
+  const host = location.hostname.match(/^([^.]+)\.github\.io$/);
+  const first = location.pathname.split('/').filter(Boolean)[0];
+  const repoName = first && !first.includes('.') ? first : host ? host[1] + '.github.io' : '';
+  const repo = host ? `https://github.com/${host[1]}/${repoName}` : 'https://github.com/YOUR_USER/geo-pipeline';
+  document.querySelectorAll('[data-repo]').forEach(a => { a.href = repo + a.dataset.repo; });
+  const runcode = document.getElementById('runcode');
+  runcode.textContent = runcode.textContent.replace('https://github.com/YOUR_USER/geo-pipeline', repo);
+  document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById(btn.dataset.copy).textContent);
+      btn.textContent = 'Copied';
+    } catch { btn.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+  }));
+
+  /* ---- simulation (mirrors simulator/simulate.py) ---- */
+  const C = { lat: 40.7128, lon: -74.006 };
+  const RADIUS = 0.06, KM_LAT = 111, TICK_MS = 200, SIM_DT = 2, VIEW = 0.07, TRAIL = 14;
+  const FENCES = [
+    { name: 'Midtown',  w: -74.00, s: 40.74, e: -73.96, n: 40.78 },
+    { name: 'Downtown', w: -74.03, s: 40.69, e: -73.99, n: 40.73 },
+  ];
+
+  const canvas = document.getElementById('map');
+  const ctx = canvas.getContext('2d');
+  const logEl = document.getElementById('log');
+  const el = id => document.getElementById(id);
+  const css = getComputedStyle(document.documentElement);
+  const COLOR = { line: css.getPropertyValue('--line').trim(), amber: css.getPropertyValue('--amber').trim(), muted: css.getPropertyValue('--muted').trim() };
+
+  let devices = [], paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let trails = true, total = 0, tick = 0, W = 0, H = 0;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const gauss = sd => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()) * sd;
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  const inFence = (d, f) => d.lon >= f.w && d.lon <= f.e && d.lat >= f.s && d.lat <= f.n;
+
+  function makeDevice(i) {
+    const d = {
+      id: 'dev-' + String(i).padStart(3, '0'),
+      lat: C.lat + rand(-0.05, 0.05), lon: C.lon + rand(-0.05, 0.05),
+      hdg: rand(0, 360), spd: rand(20, 60), bat: 100, trail: [],
+    };
+    d.fence = FENCES.map(f => inFence(d, f));
+    return d;
+  }
+
+  function setCount(n) {
+    while (devices.length < n) devices.push(makeDevice(devices.length));
+    devices.length = n;
+    el('countOut').textContent = n;
+    el('sDevices').textContent = n;
+  }
+
+  function log(text, cls) {
+    const row = document.createElement('div');
+    if (cls) row.className = cls;
+    row.textContent = text;
+    logEl.appendChild(row);
+    while (logEl.children.length > 9) logEl.removeChild(logEl.firstChild);
+  }
+
+  function step(d) {
+    d.hdg = (d.hdg + gauss(15) + 360) % 360;
+    d.spd = clamp(d.spd + gauss(3), 0, 90);
+    const dlat = d.lat - C.lat, dlon = d.lon - C.lon;
+    if (Math.hypot(dlat, dlon) > RADIUS) d.hdg = (Math.atan2(-dlon, -dlat) * 180 / Math.PI + 360) % 360;
+    const km = d.spd * SIM_DT / 3600, h = d.hdg * Math.PI / 180;
+    d.lat += km / KM_LAT * Math.cos(h);
+    d.lon += km / (KM_LAT * Math.cos(d.lat * Math.PI / 180)) * Math.sin(h);
+    d.bat = d.bat <= 0 ? 100 : Math.max(0, d.bat - 0.01);
+    d.trail.push([d.lon, d.lat]);
+    if (d.trail.length > TRAIL) d.trail.shift();
+    FENCES.forEach((f, i) => {
+      const now = inFence(d, f);
+      if (now !== d.fence[i]) {
+        d.fence[i] = now;
+        log(`geofence_events  ${d.id} ${now ? 'enter' : 'exit'} ${f.name}`, 'evt');
+      }
+    });
+  }
+
+  function advance() {
+    devices.forEach(step);
+    total += devices.length;
+    tick += 1;
+    const d = devices[tick % devices.length];
+    log(`fleet/${d.id}/telemetry {"lat":${d.lat.toFixed(4)},"lon":${d.lon.toFixed(4)},"speed_kmh":${d.spd.toFixed(1)}}`);
+    el('sSent').textContent = total.toLocaleString();
+    el('sMid').textContent = devices.filter(x => x.fence[0]).length;
+    el('sDown').textContent = devices.filter(x => x.fence[1]).length;
+  }
+
+  /* ---- drawing ---- */
+  const cosC = Math.cos(C.lat * Math.PI / 180);
+  const px = (lon, lat) => {
+    const k = H / (2 * VIEW);
+    return [W / 2 + (lon - C.lon) * cosC * k, H / 2 - (lat - C.lat) * k];
+  };
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.strokeStyle = COLOR.line; ctx.lineWidth = 1; ctx.beginPath();
+    for (let lat = 40.60; lat <= 40.82; lat += 0.01) { const [, y] = px(C.lon, lat); ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    for (let lon = -74.16; lon <= -73.86; lon += 0.01) { const [x] = px(lon, C.lat); ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1;
+
+    ctx.font = '12px ui-monospace, Menlo, monospace';
+    FENCES.forEach(f => {
+      const [x0, y0] = px(f.w, f.n), [x1, y1] = px(f.e, f.s);
+      ctx.fillStyle = 'rgba(255,180,84,0.08)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = COLOR.amber; ctx.lineWidth = 1.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.fillStyle = COLOR.amber; ctx.fillText(f.name, x0 + 8, y0 + 18);
+    });
+
+    devices.forEach(d => {
+      const hue = 150 - (d.spd / 90) * 120;
+      if (trails && d.trail.length > 1) {
+        ctx.strokeStyle = `hsla(${hue},80%,60%,0.35)`; ctx.lineWidth = 1.5; ctx.beginPath();
+        d.trail.forEach(([lon, lat], i) => { const [x, y] = px(lon, lat); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+        ctx.stroke();
+      }
+      const [x, y] = px(d.lon, d.lat);
+      ctx.fillStyle = `hsl(${hue},80%,60%)`; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  /* ---- loop + controls ---- */
+  let acc = 0, last = performance.now();
+  function frame(t) {
+    acc = Math.min(acc + (t - last), 1000); last = t;
+    if (!paused) while (acc >= TICK_MS) { acc -= TICK_MS; advance(); }
+    else acc = 0;
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  const pauseBtn = el('pause');
+  function syncPause() { pauseBtn.textContent = paused ? 'Play' : 'Pause'; pauseBtn.setAttribute('aria-pressed', String(paused)); }
+  pauseBtn.addEventListener('click', () => { paused = !paused; syncPause(); });
+  el('trails').addEventListener('change', e => { trails = e.target.checked; });
+  function restart() {
+    devices = []; total = 0; tick = 0; acc = 0;
+    logEl.textContent = '';
+    setCount(Number(el('count').value));
+    el('sSent').textContent = '0';
+    el('sMid').textContent = devices.filter(x => x.fence[0]).length;
+    el('sDown').textContent = devices.filter(x => x.fence[1]).length;
+  }
+  el('restart').addEventListener('click', restart);
+  el('count').addEventListener('input', e => setCount(Number(e.target.value)));
+  window.addEventListener('resize', resize);
+
+  setCount(50);
+  syncPause();
+  resize();
+  requestAnimationFrame(t => { last = t; frame(t); });
+})();
+</script>
+</body>
+</html>

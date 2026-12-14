@@ -1,0 +1,21 @@
+# secrets / local config
+.env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# airflow / local data
+logs/
+*.db
+airflow.cfg
+simple_auth_manager_passwords.json.generated
+
+# os / editors
+.DS_Store
+.idea/
+.vscode/
