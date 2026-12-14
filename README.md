@@ -1,14 +1,14 @@
 # geo-pipeline
 
-[![CI](https://github.com/YOUR_USER/geo-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USER/geo-pipeline/actions/workflows/ci.yml)
-[![Site](https://github.com/YOUR_USER/geo-pipeline/actions/workflows/pages.yml/badge.svg)](https://YOUR_USER.github.io/geo-pipeline/)
+[![CI](https://github.com/ichcartisto/Ghostfleet/actions/workflows/ci.yml/badge.svg)](https://github.com/ichcartisto/Ghostfleet/actions/workflows/ci.yml)
+[![Site](https://github.com/ichcartisto/Ghostfleet/actions/workflows/pages.yml/badge.svg)](https://ichcartisto.github.io/Ghostfleet/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 A synthetic geospatial streaming pipeline you can run with one command. Fake vehicles publish GPS
 telemetry over **MQTT**, an ingestor stores it in **PostGIS + TimescaleDB**, **Airflow** runs the scheduled ETL
 (rollups, geofence events, retention), and **Grafana** draws the live map. Everything is open source.
 
-**Live demo (runs in your browser):** https://YOUR_USER.github.io/geo-pipeline/
+**Live demo (runs in your browser):** https://ichcartisto.github.io/Ghostfleet/
 
 ## Architecture
 
@@ -85,7 +85,7 @@ CI (`.github/workflows/ci.yml`) runs ruff, pytest and `docker compose config` on
 git init -b main                # skip if the folder is already a git repo
 git add .
 git commit -m "Initial commit"
-gh repo create geo-pipeline --public --source=. --push
+gh repo create Ghostfleet --public --source=. --push
 ```
 
 Without the GitHub CLI, create an empty repo on github.com, then run
@@ -95,7 +95,7 @@ Then:
 
 1. Replace `YOUR_USER` in this README and `YOUR NAME` in `LICENSE`.
 2. In the repo, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-3. Push to `main`. The `Deploy site` workflow publishes `docs/` at `https://YOUR_USER.github.io/geo-pipeline/`.
+3. Push to `main`. The `Deploy site` workflow publishes `docs/` at `https://ichcartisto.github.io/Ghostfleet/`.
 4. Add the live-demo link to the repo's **About** box and pin the repo on your profile.
 
 GitHub Pages is free for public repositories. Private repositories need a paid plan.
